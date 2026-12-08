@@ -19,3 +19,7 @@ npm run dev
 Run `npm run build` and serve `dist/` over HTTPS. Open that URL in Meta Quest Browser or the Snap Spectacles Browser Lens and select **Enter AR**. Use a controller trigger or a hand pinch to place the board, start, and flag tiles.
 
 The session requires immersive AR and floor-level tracking. It uses surface hit testing when the browser provides it and a placement guide at the browser's floor level otherwise. Choose a clear floor area before placing the board.
+
+## Deploy to GitHub Pages
+
+In the repository's **Settings → Pages**, set **Build and deployment → Source** to **GitHub Actions**. The Pages workflow builds the app and publishes `dist/` on pushes to `main`. You can also run it from the Actions tab. The build uses relative asset URLs so it works at a project path such as `/LSXR/`.
