@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#10181b">
+    <link rel="icon" href="data:,">
+    <title>LensSweeper · WebXR</title>
+  </head>
+  <body>
+    <main class="shell">
+      <header class="masthead">
+        <h1>Lens<span>Sweeper</span></h1>
+        <span class="mode">Standard · 6 × 6</span>
+      </header>
+      <section id="viewport" aria-label="3D view of the LensSweeper board"></section>
+      <aside class="round">
+        <div>
+          <h2 id="phase">Enter AR</h2>
+          <p id="status" role="status">Checking WebXR support…</p>
+        </div>
+        <button id="xr" disabled>Enter AR</button>
+        <a id="emulate" href="?emulate" hidden>Open in the IWER emulator</a>
+        <div class="round-controls" id="round-controls" hidden>
+          <button id="round-action" disabled>Place board</button>
+          <button id="replace" class="secondary" hidden>Reposition</button>
+        </div>
+        <dl class="stats">
+          <div><dt>Safe tiles left</dt><dd id="remaining">30</dd></div>
+          <div><dt>Flags</dt><dd id="flags">0</dd></div>
+          <div><dt>Steps</dt><dd id="steps">0</dd></div>
+        </dl>
+        <ol id="map" class="map" aria-label="Board map"></ol>
+        <p class="hint">Step onto a tile to reveal it. Aim and select to toggle a flag.</p>
+      </aside>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
