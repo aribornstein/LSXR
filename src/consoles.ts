@@ -182,6 +182,7 @@ export class Consoles {
   private showResultAt = 0;
   private aboutRound = { remaining: SAFE_COUNT, flags: 0, steps: 0 };
   private hover = false;
+  private optical = false;
   private now = 0;
   private lastCounters = '';
   private lastControl = '';
@@ -221,6 +222,11 @@ export class Consoles {
     this.sideBases[1].position.set(width, 0, depth);
     this.sideBases[0].rotation.y = yaw;
     this.sideBases[1].rotation.y = -yaw;
+    if (this.optical !== optical) {
+      this.optical = optical;
+      this.drawObjective();
+      this.drawControl();
+    }
   }
 
   update(game: Game) {
@@ -277,14 +283,14 @@ export class Consoles {
     context.lineTo(702, 340);
     context.stroke();
     text(context, 'Step to reveal', 62, 381, 35, subdued, 600);
-    text(context, 'Aim and select to flag', 62, 425, 35, subdued, 600);
+    text(context, this.optical ? 'Look and pinch to flag' : 'Aim and select to flag', 62, 425, 35, subdued, 600);
     texture.needsUpdate = true;
   }
 
   private drawControl() {
     const mode = this.visiblePhase;
     const { remaining, steps } = this.aboutRound;
-    const key = `${mode}|${remaining}|${steps}|${this.hover}|${this.showResultAt !== 0}`;
+    const key = `${mode}|${remaining}|${steps}|${this.hover}|${this.showResultAt !== 0}|${this.optical}`;
     if (key === this.lastControl) return;
     this.lastControl = key;
     const win = mode === 'won';
@@ -294,7 +300,8 @@ export class Consoles {
     const color = win ? '#93ffc4' : loss ? '#ff9c99' : accent;
     const title = win ? 'Room cleared' : loss ? 'Mine hit' : ready ? 'Ready to sweep' : 'Round in progress';
     const detail = win || loss ? `${SAFE_COUNT - remaining} safe tiles cleared · ${steps} steps` :
-      ready ? `Standard · ${MINE_COUNT} mines` : `${steps} ${steps === 1 ? 'step' : 'steps'}`;
+      ready ? (this.optical ? 'Look at Start and pinch' : `Standard · ${MINE_COUNT} mines`) :
+      `${steps} ${steps === 1 ? 'step' : 'steps'}`;
     const { context, texture } = this.control;
     frame(context, 768, 480, color);
     text(context, title, 58, 110, title.length > 16 ? 60 : 74, white, 760);

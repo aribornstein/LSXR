@@ -17,6 +17,8 @@ const steps = document.querySelector<HTMLElement>('#steps')!;
 const map = document.querySelector<HTMLOListElement>('#map')!;
 const emulating = import.meta.env.DEV && new URLSearchParams(location.search).has('emulate');
 
+type SelectionTarget = 'action' | number | null;
+
 async function main() {
   if (emulating) {
     status.textContent = 'Loading the IWER room…';
@@ -33,6 +35,8 @@ async function main() {
   let session: XRSession | null = null;
   let hitSource: XRHitTestSource | null = null;
   let validPlacement = false;
+  let useGaze = false;
+  let gazeTarget: SelectionTarget = null;
   const localPlayer = new THREE.Vector3();
   const heading = new THREE.Vector3();
   const up = new THREE.Vector3(0, 1, 0);
@@ -42,6 +46,7 @@ async function main() {
   const actionHits: THREE.Intersection[] = [];
   const floor = new THREE.Plane();
   const contact = new THREE.Vector3();
+  const aim: { target: SelectionTarget; distance: number } = { target: null, distance: 0 };
 
   const refresh = () => {
     view.update(game);
@@ -86,6 +91,7 @@ async function main() {
     view.placement.visible = false;
     view.setHover(-1);
     view.setPlayer(-1);
+    gazeTarget = null;
     game.reset('placing');
     refresh();
   }
@@ -103,6 +109,7 @@ async function main() {
     } else {
       return;
     }
+    gazeTarget = null;
     refresh();
   }
 
@@ -128,18 +135,46 @@ async function main() {
     ray.direction.set(0, 0, -1).applyQuaternion(orientation);
   }
 
+  function resolveAim() {
+    aim.target = null;
+    aim.distance = 0;
+    const distance = actionDistance();
+    if (distance !== null) {
+      aim.target = 'action';
+      aim.distance = distance;
+    } else if (view.board.visible && game.phase === 'playing') {
+      const index = aimAtBoard();
+      if (index >= 0 && !game.cells[index].revealed) {
+        aim.target = index;
+        aim.distance = ray.origin.distanceTo(view.board.localToWorld(contact));
+      }
+    }
+  }
+
+  function activate(target: SelectionTarget) {
+    if (target === 'action' && view.action.visible) advance();
+    else if (typeof target === 'number' && game.toggleFlag(target)) refresh();
+  }
+
   function select(event: XRInputSourceEvent) {
-    const space = view.renderer.xr.getReferenceSpace();
-    if (!space) return;
-    const pose = event.frame.getPose(event.inputSource.targetRaySpace, space);
-    if (!pose) return;
     if (game.phase === 'placing') {
       advance();
       return;
     }
-    setRay(pose);
-    if (actionDistance() !== null) advance();
-    else if (game.phase === 'playing' && game.toggleFlag(aimAtBoard())) refresh();
+    if (session?.environmentBlendMode === 'additive' ||
+        (useGaze && event.inputSource.targetRayMode === 'gaze')) {
+      activate(gazeTarget);
+      return;
+    }
+    const space = view.renderer.xr.getReferenceSpace();
+    const pose = space && event.frame.getPose(event.inputSource.targetRaySpace, space);
+    if (pose) {
+      setRay(pose);
+      resolveAim();
+      activate(aim.target);
+    } else if (useGaze) {
+      activate(gazeTarget);
+    }
   }
 
   function updatePlacement(frame: XRFrame, space: XRReferenceSpace, viewer: XRViewerPose) {
@@ -181,7 +216,14 @@ async function main() {
     const space = view.renderer.xr.getReferenceSpace();
     if (frame && space && session) {
       const viewer = frame.getViewerPose(space);
-      if (viewer && game.phase === 'placing') updatePlacement(frame, space, viewer);
+      if (game.phase === 'placing') {
+        if (viewer) updatePlacement(frame, space, viewer);
+        else if (validPlacement) {
+          validPlacement = false;
+          view.placement.visible = false;
+          refresh();
+        }
+      }
       if (viewer && view.board.visible) {
         const { position } = viewer.transform;
         localPlayer.set(position.x, position.y, position.z);
@@ -197,25 +239,30 @@ async function main() {
       let hovered = -1;
       let actionHovered = false;
       let rayCount = 0;
-      for (const source of session.inputSources) {
-        if (source.targetRayMode !== 'tracked-pointer') continue;
-        const pose = frame.getPose(source.targetRaySpace, space);
-        if (!pose) continue;
-        setRay(pose);
-        const distance = actionDistance();
-        let length = distance ?? 0.42;
-        let hit = distance !== null;
-        if (hit) actionHovered = true;
-        else if (view.board.visible && game.phase === 'playing') {
-          const index = aimAtBoard();
-          if (index >= 0) {
-            hovered = index;
-            hit = true;
-            length = ray.origin.distanceTo(view.board.localToWorld(contact));
-          }
+      if (session.environmentBlendMode !== 'additive') {
+        for (const source of session.inputSources) {
+          if (source.targetRayMode !== 'tracked-pointer') continue;
+          const pose = frame.getPose(source.targetRaySpace, space);
+          if (!pose) continue;
+          setRay(pose);
+          resolveAim();
+          if (aim.target === 'action') actionHovered = true;
+          else if (typeof aim.target === 'number') hovered = aim.target;
+          view.drawRay(rayCount++, ray, aim.target === null ? 0.42 : aim.distance, aim.target !== null);
+          if (rayCount === 2) break;
         }
-        view.drawRay(rayCount++, ray, length, hit);
-        if (rayCount === 2) break;
+      }
+      useGaze = rayCount === 0;
+      gazeTarget = null;
+      if (useGaze && viewer && view.board.visible) {
+        setRay(viewer);
+        resolveAim();
+        gazeTarget = aim.target;
+        actionHovered = gazeTarget === 'action';
+        hovered = typeof gazeTarget === 'number' ? gazeTarget : -1;
+        view.drawGazeCursor(ray, aim.target === null ? 1.6 : aim.distance, aim.target !== null);
+      } else {
+        view.hideGazeCursor();
       }
       view.setHover(hovered, actionHovered);
       view.hideRays(rayCount);
@@ -242,6 +289,8 @@ async function main() {
         // Ending a session also retires its hit-test sources.
         hitSource = null;
         session = null;
+        useGaze = false;
+        gazeTarget = null;
         view.setImmersive(false);
         view.setHover(-1);
         game.reset('intro');

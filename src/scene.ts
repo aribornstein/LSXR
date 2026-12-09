@@ -17,6 +17,12 @@ export class BoardScene {
   private readonly consoles = new Consoles(this.board);
   private readonly clues = new Clues(this.board);
   private readonly rays;
+  private readonly gazeCursor = new THREE.Mesh(
+    new THREE.RingGeometry(0.0045, 0.0065, 24),
+    new THREE.MeshBasicMaterial({ color: 0xe9f9ff, depthTest: false, depthWrite: false }),
+  );
+  private readonly gazeNormal = new THREE.Vector3();
+  private readonly cursorForward = new THREE.Vector3(0, 0, 1);
   private readonly viewerUp = new THREE.Vector3();
   private readonly viewerRotation = new THREE.Quaternion();
   private readonly inverseBoardRotation = new THREE.Quaternion();
@@ -53,6 +59,9 @@ export class BoardScene {
     this.placement.add(this.arena.preview, reticle);
     this.placement.visible = false;
     this.action = this.consoles.action;
+    this.gazeCursor.visible = false;
+    this.gazeCursor.renderOrder = 20;
+    this.scene.add(this.gazeCursor);
 
     const pointerHead = new THREE.SphereGeometry(0.012, 8, 6);
     const pointerColor = new THREE.MeshBasicMaterial({ color: 0xd7fdff });
@@ -88,6 +97,7 @@ export class BoardScene {
     this.board.position.set(0, 0, 0);
     this.board.rotation.set(0, 0, 0);
     this.setPlayer(-1);
+    this.hideGazeCursor();
     if (!active) {
       this.arena.setOpticalDisplay(false);
       this.consoles.setOpticalDisplay(false);
@@ -129,6 +139,19 @@ export class BoardScene {
       const { beam, tip } = this.rays[index];
       beam.visible = tip.visible = false;
     }
+  }
+
+  drawGazeCursor(ray: THREE.Ray, distance: number, hit: boolean) {
+    this.gazeCursor.visible = true;
+    const depth = Math.max(0.08, distance - 0.01);
+    ray.at(depth, this.gazeCursor.position);
+    this.gazeCursor.quaternion.setFromUnitVectors(this.cursorForward, this.gazeNormal.copy(ray.direction).negate());
+    this.gazeCursor.scale.setScalar(depth);
+    this.gazeCursor.material.color.setHex(hit ? 0x7dffd5 : 0xe9f9ff);
+  }
+
+  hideGazeCursor() {
+    this.gazeCursor.visible = false;
   }
 
   faceViewer(position: THREE.Vector3, rotation: Readonly<{ x: number; y: number; z: number; w: number }>) {
